@@ -41,7 +41,9 @@ fun LocationScreen(store: SettingsStore, onBack: () -> Unit) {
     val context = LocalContext.current
     val database by store.database.collectAsState()
     val active by LocationController.active.collectAsState()
+    val realtimeIrlStatus by LocationController.realtimeIrlStatus.collectAsState()
     val location = database.location
+    val selectedStream = database.selectedStream
     var regionSize by remember { mutableDoubleStateOf(500.0) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         LocationController.start(context)
@@ -57,6 +59,9 @@ fun LocationScreen(store: SettingsStore, onBack: () -> Unit) {
         }
         if (location.enabled && !active) {
             Text(stringResource(R.string.location_not_permitted), color = MaterialTheme.colorScheme.error)
+        }
+        if (selectedStream?.isRealtimeIrlConfigured == true) {
+            Text(stringResource(R.string.realtime_irl_status, realtimeIrlStatus), style = MaterialTheme.typography.bodySmall)
         }
         HorizontalDivider()
         Text(

@@ -6,6 +6,7 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -24,9 +25,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import io.github.mesmerize08.nexusirl.R
 import io.github.mesmerize08.nexusirl.core.secrets.MissingSecretException
+import io.github.mesmerize08.nexusirl.location.isValidRealtimeIrlBaseUrl
 import io.github.mesmerize08.nexusirl.media.pipeline.EncoderCapabilities
+import io.github.mesmerize08.nexusirl.settings.DEFAULT_REALTIME_IRL_BASE_URL
 import io.github.mesmerize08.nexusirl.settings.STREAM_FPS_CHOICES
 import io.github.mesmerize08.nexusirl.settings.SettingsKickAlerts
 import io.github.mesmerize08.nexusirl.settings.SettingsStore
@@ -97,6 +101,20 @@ fun StreamEditorScreen(store: SettingsStore, streamId: UUID?, onDone: () -> Unit
             }.orEmpty(),
         )
     }
+    var realtimeIrlBaseUrl by remember(streamId) {
+        mutableStateOf(original?.let { resolved(it.realtimeIrlBaseUrl) } ?: DEFAULT_REALTIME_IRL_BASE_URL)
+    }
+    var realtimeIrlPushKey by remember(streamId) {
+        mutableStateOf(
+            original?.let {
+                try {
+                    store.realtimeIrlPushKey(it)
+                } catch (e: MissingSecretException) {
+                    ""
+                }
+            }.orEmpty(),
+        )
+    }
     // Multi streaming destinations hold stream keys: real URLs only in memory while editing.
     var destinations by remember(streamId) {
         mutableStateOf(original?.multiStreaming?.destinations.orEmpty().map { it.copy(url = resolved(it.url)) })
@@ -133,7 +151,8 @@ fun StreamEditorScreen(store: SettingsStore, streamId: UUID?, onDone: () -> Unit
             Button(
                 enabled = stream.name.isNotBlank() &&
                     urlValid &&
-                    (!stream.obsWebSocketEnabled || obsUrl.isEmpty() || obsUrlProblem(obsUrl) == null),
+                    (!stream.obsWebSocketEnabled || obsUrl.isEmpty() || obsUrlProblem(obsUrl) == null) &&
+                    (!stream.realtimeIrlEnabled || realtimeIrlBaseUrl.isEmpty() || isValidRealtimeIrlBaseUrl(realtimeIrlBaseUrl)),
                 onClick = {
                     // The Twitch and Kick accounts are saved by sign-in and sign-out directly; keep them.
                     val account = store.current.streams.firstOrNull { it.id == stream.id }
@@ -144,6 +163,8 @@ fun StreamEditorScreen(store: SettingsStore, streamId: UUID?, onDone: () -> Unit
                         discordChatBotSnapshotWebhook = chatBotWebhook,
                         obsWebSocketUrl = obsUrl,
                         obsWebSocketPassword = obsPassword,
+                        realtimeIrlBaseUrl = realtimeIrlBaseUrl.trim(),
+                        realtimeIrlPushKey = realtimeIrlPushKey.trim(),
                         multiStreaming = stream.multiStreaming.copy(destinations = destinations),
                         twitchAccessToken = account?.twitchAccessToken.orEmpty(),
                         twitchLoggedIn = account?.twitchLoggedIn ?: false,
@@ -263,6 +284,14 @@ fun StreamEditorScreen(store: SettingsStore, streamId: UUID?, onDone: () -> Unit
             }
         }
         ObsSettingsSection(stream, obsUrl, obsPassword, { stream = it }, { obsUrl = it }, { obsPassword = it })
+        RealtimeIrlSettingsSection(
+            stream,
+            realtimeIrlBaseUrl,
+            realtimeIrlPushKey,
+            { stream = it },
+            { realtimeIrlBaseUrl = it },
+            { realtimeIrlPushKey = it },
+        )
         HorizontalDivider()
         Text(stringResource(R.string.chat), style = MaterialTheme.typography.titleMedium)
         Text(stringResource(R.string.chat_channels_help), style = MaterialTheme.typography.bodySmall)
@@ -486,4 +515,38 @@ private fun ChatTextField(label: String, value: String, onValueChange: (String) 
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
+}
+
+/** Port of Moblin/View/Settings/Streams/Stream/RealtimeIrl/StreamRealtimeIrlSettingsView.swift @15eeacd. */
+@Composable
+private fun RealtimeIrlSettingsSection(
+    stream: SettingsStream,
+    baseUrl: String,
+    pushKey: String,
+    onChange: (SettingsStream) -> Unit,
+    onBaseUrl: (String) -> Unit,
+    onPushKey: (String) -> Unit,
+) {
+    HorizontalDivider()
+    Text(stringResource(R.string.realtime_irl), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.realtime_irl_help), style = MaterialTheme.typography.bodySmall)
+    SwitchRow(stringResource(R.string.enabled), stream.realtimeIrlEnabled) { onChange(stream.copy(realtimeIrlEnabled = it)) }
+    if (!stream.realtimeIrlEnabled) {
+        return
+    }
+    val invalid = baseUrl.isNotEmpty() && !isValidRealtimeIrlBaseUrl(baseUrl)
+    OutlinedTextField(
+        value = baseUrl,
+        onValueChange = { onBaseUrl(it.trim()) },
+        label = { Text(stringResource(R.string.realtime_irl_base_url)) },
+        placeholder = { Text(DEFAULT_REALTIME_IRL_BASE_URL) },
+        supportingText = {
+            Text(stringResource(if (invalid) R.string.realtime_irl_base_url_invalid else R.string.realtime_irl_base_url_help))
+        },
+        isError = invalid,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    SecretTextField(stringResource(R.string.realtime_irl_push_key), pushKey, onPushKey)
 }

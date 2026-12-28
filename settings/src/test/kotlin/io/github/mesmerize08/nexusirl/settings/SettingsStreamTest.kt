@@ -84,4 +84,26 @@ class SettingsStreamTest {
         // Upstream's default: off.
         kotlin.test.assertFalse(SettingsStream().obsWebSocketEnabled)
     }
+
+    @Test
+    fun realtimeIrlSettingsFromIos() {
+        val json = """{"streams":[{"name":"S","realtimeIrlEnabled":true,""" +
+            """"realtimeIrlBaseUrl":"https://receiver.example.com/api/token/cam1","realtimeIrlPushKey":"1"}]}"""
+        val database = io.github.mesmerize08.nexusirl.core.codable.SwiftJson.decodeFromString(Database.Serializer, json)
+        val stream = database.streams.single()
+        kotlin.test.assertTrue(stream.realtimeIrlEnabled)
+        assertEquals("https://receiver.example.com/api/token/cam1", stream.realtimeIrlBaseUrl)
+        assertEquals("1", stream.realtimeIrlPushKey)
+        kotlin.test.assertTrue(stream.isRealtimeIrlConfigured)
+        kotlin.test.assertFalse(stream.copy(realtimeIrlBaseUrl = "").isRealtimeIrlConfigured)
+        kotlin.test.assertFalse(stream.copy(realtimeIrlPushKey = "").isRealtimeIrlConfigured)
+        val encoded = database.toJson()
+        kotlin.test.assertTrue("\"realtimeIrlEnabled\":true" in encoded, encoded)
+        kotlin.test.assertTrue("\"realtimeIrlBaseUrl\":\"https://receiver.example.com/api/token/cam1\"" in encoded, encoded)
+        kotlin.test.assertTrue("\"realtimeIrlPushKey\":\"1\"" in encoded, encoded)
+        val defaults = SettingsStream()
+        kotlin.test.assertFalse(defaults.realtimeIrlEnabled)
+        assertEquals(DEFAULT_REALTIME_IRL_BASE_URL, defaults.realtimeIrlBaseUrl)
+        assertEquals("", defaults.realtimeIrlPushKey)
+    }
 }

@@ -1,5 +1,5 @@
 // Port of Moblin/Various/Model/ModelLocation.swift and Various/Location.swift (location manager)
-// @97e26d2 (v1 subset: no RealtimeIRL, slope or split resets yet).
+// @97e26d2, plus RealtimeIRL publishing @15eeacd (no slope or split resets yet).
 package io.github.mesmerize08.nexusirl.location
 
 import android.Manifest
@@ -14,8 +14,10 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import io.github.mesmerize08.nexusirl.core.secrets.MissingSecretException
 import io.github.mesmerize08.nexusirl.settings.SettingsLocation
 import io.github.mesmerize08.nexusirl.settings.SettingsStore
+import io.github.mesmerize08.nexusirl.settings.SettingsStream
 import io.github.mesmerize08.nexusirl.stream.StreamController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -72,7 +75,20 @@ object LocationController {
     /** Whether location updates are running. */
     val active: StateFlow<Boolean> = mutableActive
 
-    private val listener = LocationListener { location -> latest = location }
+    private data class RealtimeIrlConfig(val streamId: UUID, val enabled: Boolean, val baseUrlRef: String, val pushKeyRef: String)
+
+    @Volatile
+    private var realtimeIrl: RealtimeIrl? = null
+
+    private val mutableRealtimeIrlStatus = MutableStateFlow("")
+
+    /** RealtimeIRL update counter suffix (e.g. `" (3)"`), empty when idle or not configured. */
+    val realtimeIrlStatus: StateFlow<String> = mutableRealtimeIrlStatus
+
+    private val listener = LocationListener { location ->
+        latest = location
+        publishRealtimeIrl(location)
+    }
 
     fun hasPermission(context: Context): Boolean =
         context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
@@ -89,9 +105,61 @@ object LocationController {
             newScope.launch {
                 settings.database.map { it.location.enabled }.distinctUntilChanged().collect { reload(appContext) }
             }
+            newScope.launch {
+                settings.database
+                    .map { database ->
+                        database.selectedStream?.let { stream ->
+                            RealtimeIrlConfig(stream.id, stream.realtimeIrlEnabled, stream.realtimeIrlBaseUrl, stream.realtimeIrlPushKey)
+                        }
+                    }
+                    .distinctUntilChanged()
+                    .collect { reloadRealtimeIrl(it) }
+            }
         } else {
             reload(appContext)
         }
+    }
+
+    private fun reloadRealtimeIrl(config: RealtimeIrlConfig?) {
+        realtimeIrl?.stop()
+        realtimeIrl = null
+        mutableRealtimeIrlStatus.value = ""
+        val settings = store ?: return
+        if (config == null || !config.enabled) {
+            return
+        }
+        val stream = settings.current.streams.firstOrNull { it.id == config.streamId } ?: return
+        realtimeIrl = createRealtimeIrl(settings, stream)
+    }
+
+    private fun createRealtimeIrl(settings: SettingsStore, stream: SettingsStream): RealtimeIrl? {
+        val baseUrl = try {
+            settings.realtimeIrlBaseUrl(stream)
+        } catch (e: MissingSecretException) {
+            return null
+        }
+        val pushKey = try {
+            settings.realtimeIrlPushKey(stream)
+        } catch (e: MissingSecretException) {
+            return null
+        }
+        return RealtimeIrl.create(baseUrl, pushKey)
+    }
+
+    private fun publishRealtimeIrl(location: Location) {
+        val publisher = realtimeIrl ?: return
+        val locationSettings = store?.current?.location ?: return
+        if (!shouldPublishRealtimeIrl(StreamController.isLive, locationSettings.isInPrivacyRegion(location.latitude, location.longitude))) {
+            return
+        }
+        publisher.update(
+            latitude = location.latitude,
+            longitude = location.longitude,
+            speed = if (location.hasSpeed()) location.speed.toDouble() else -1.0,
+            altitude = if (location.hasAltitude()) location.altitude else 0.0,
+            timestampSeconds = location.time / 1000.0,
+        )
+        mutableRealtimeIrlStatus.value = publisher.status()
     }
 
     @SuppressLint("MissingPermission")
@@ -255,6 +323,12 @@ object LocationController {
         if (store?.current?.location?.resetWhenGoingLive == true) {
             reset()
         }
+    }
+
+    /** Upstream `stopStream`: notify RealtimeIRL that live publishing stopped. */
+    fun onStopLive() {
+        realtimeIrl?.stop()
+        mutableRealtimeIrlStatus.value = ""
     }
 
     /** Text widget values; null while location is off. Any thread. */

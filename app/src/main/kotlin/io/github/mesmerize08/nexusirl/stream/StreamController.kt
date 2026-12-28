@@ -549,6 +549,7 @@ object StreamController {
         // stopping session must not start them again before its stop runs.
         stopping?.ending()
         if (stopping != null) {
+            LocationController.onStopLive()
             liveStream?.let(ObsController::onStop)
             liveStream = null
         }
