@@ -110,6 +110,13 @@ sealed interface RemoteControlRequest {
     /** Chat messages the assistant forwards; [history] marks a catch-up batch after connecting. */
     @Serializable data class ChatMessages(val history: Boolean, val messages: List<RemoteControlChatMessage>) : RemoteControlRequest
 
+    /** Shows a tally border and optional message on the streamer's preview (upstream `showTally`). */
+    @Serializable data class ShowTally(val message: String, val background: RemoteControlRgbColor, val foreground: RemoteControlRgbColor) :
+        RemoteControlRequest
+
+    /** Hides the tally border and message on the streamer's preview (upstream `hideTally`). */
+    @Serializable data object HideTally : RemoteControlRequest
+
     /** Any request Android does not handle yet; answered with `unknownRequest`. */
     @Serializable data object Unknown : RemoteControlRequest
 
@@ -141,6 +148,8 @@ sealed interface RemoteControlRequest {
             swiftCase("sendMessage", SendMessage.serializer()),
             swiftCase("twitchEventSubNotification", TwitchEventSubNotification.serializer()),
             swiftCase("chatMessages", ChatMessages.serializer()),
+            swiftCase("showTally", ShowTally.serializer()),
+            swiftCase("hideTally", HideTally.serializer()),
             swiftCase("unknown", Unknown.serializer()),
         ),
         fallback = Unknown,

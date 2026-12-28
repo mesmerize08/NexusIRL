@@ -20,6 +20,7 @@ import io.github.mesmerize08.nexusirl.remotecontrol.RemoteControlAudioLevel
 import io.github.mesmerize08.nexusirl.remotecontrol.RemoteControlChatMessage
 import io.github.mesmerize08.nexusirl.remotecontrol.RemoteControlFilter
 import io.github.mesmerize08.nexusirl.remotecontrol.RemoteControlResponse
+import io.github.mesmerize08.nexusirl.remotecontrol.RemoteControlRgbColor
 import io.github.mesmerize08.nexusirl.remotecontrol.RemoteControlSettings
 import io.github.mesmerize08.nexusirl.remotecontrol.RemoteControlSettingsBitratePreset
 import io.github.mesmerize08.nexusirl.remotecontrol.RemoteControlSettingsMic
@@ -109,6 +110,11 @@ object RemoteControlController {
 
     private val mutableConnection = MutableStateFlow(RemoteControlConnection.OFF)
     val connection: StateFlow<RemoteControlConnection> = mutableConnection
+
+    private val tallyState = Tally()
+
+    /** Active tally indicator driven by the assistant or web remote control. */
+    val tally: StateFlow<TallyState?> = tallyState.state
 
     /** What a (re)connect depends on. The password is only read from the secret store here. */
     private data class Config(val enabled: Boolean, val urlRef: String, val passwordRef: String)
@@ -236,6 +242,9 @@ object RemoteControlController {
 
     private fun reload(config: Config) {
         rejectImport()
+        if (streamer?.isConnected == true) {
+            tallyState.hide()
+        }
         streamer?.stop()
         streamer = null
         streamerStatusMillis = 0
@@ -257,6 +266,9 @@ object RemoteControlController {
 
     /** The browser remote control (docs/PORT_PLAN.md §9.6: token, local interfaces only). */
     private fun reloadWeb(config: WebConfig) {
+        if (web?.isConnected == true) {
+            tallyState.hide()
+        }
         web?.stop()
         web = null
         webStatus = false
@@ -608,10 +620,13 @@ object RemoteControlController {
         }
 
         override fun disconnected() = main {
-            if (!web) {
-                // The answer could not reach the assistant any more.
-                rejectImport()
+            if (web) {
+                tallyState.hide()
+                return@main
             }
+            // The answer could not reach the assistant any more.
+            rejectImport()
+            tallyState.hide()
             mutableConnection.value = RemoteControlConnection.CONNECTING
             streamerStatusMillis = 0
             streamerPreview = false
@@ -718,6 +733,11 @@ object RemoteControlController {
             val posts = messages.map { it.id to it.toChatPost() }
             main { ChatController.appendForwarded(history, posts) }
         }
+
+        override fun showTally(message: String, background: RemoteControlRgbColor, foreground: RemoteControlRgbColor) =
+            main { tallyState.show(message, background, foreground) }
+
+        override fun hideTally() = main { tallyState.hide() }
     }
 
     /** Whether remote control is set up enough to try (upstream `isRemoteControlStreamerConfigured`). */

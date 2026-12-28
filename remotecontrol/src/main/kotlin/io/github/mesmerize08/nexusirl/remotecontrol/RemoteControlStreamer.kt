@@ -72,6 +72,12 @@ interface RemoteControlStreamerDelegate {
     /** Upstream `remoteControlStreamerChatMessages`: chat messages to show as if received. */
     fun chatMessages(history: Boolean, messages: List<RemoteControlChatMessage>) {}
 
+    /** Upstream `remoteControlStreamerShowTally`: show a tally border and message on the preview. */
+    fun showTally(message: String, background: RemoteControlRgbColor, foreground: RemoteControlRgbColor) {}
+
+    /** Upstream `remoteControlStreamerHideTally`: hide the tally border and message. */
+    fun hideTally() {}
+
     /**
      * Upstream applies imported settings directly. Android only does so after the user agrees on
      * the device (docs/threat-model.md T6), so the answer can come much later: call [respond]
@@ -276,6 +282,8 @@ fun RemoteControlStreamerDelegate.handle(request: RemoteControlRequest): Pair<Re
         is RemoteControlRequest.SendMessage -> sendMessage(request.text)
         is RemoteControlRequest.TwitchEventSubNotification -> twitchEventSubNotification(request.message)
         is RemoteControlRequest.ChatMessages -> chatMessages(request.history, request.messages)
+        is RemoteControlRequest.ShowTally -> showTally(request.message, request.background, request.foreground)
+        RemoteControlRequest.HideTally -> hideTally()
         // Answered later by the assistant connection (it waits for the user); never from here.
         is RemoteControlRequest.ImportSettings -> result = RemoteControlResult.ERROR
         RemoteControlRequest.Unknown -> result = RemoteControlResult.UNKNOWN_REQUEST

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -97,6 +98,7 @@ import io.github.mesmerize08.nexusirl.ui.SensitiveClipboard
 import io.github.mesmerize08.nexusirl.ui.SettingsLinkDialog
 import io.github.mesmerize08.nexusirl.ui.StreamEditorScreen
 import io.github.mesmerize08.nexusirl.ui.StreamsScreen
+import io.github.mesmerize08.nexusirl.ui.TallyOverlay
 import io.github.mesmerize08.nexusirl.ui.TwitchBannersView
 import io.github.mesmerize08.nexusirl.ui.WidgetEditorScreen
 import io.github.mesmerize08.nexusirl.ui.WidgetsScreen
@@ -512,12 +514,16 @@ private fun MainScreen(
     // The preview has the canvas's shape (portrait streams are tall, 4:3 resolutions narrower).
     val aspect = stream?.let { it.canvasWidth.toFloat() / it.canvasHeight } ?: (16f / 9f)
     val localOverlaysHidden = database.quickButtons.any { it.type == QuickButtonType.LOCAL_OVERLAYS && it.isOn }
+    val tally by RemoteControlController.tally.collectAsState()
     val preview: @Composable () -> Unit = {
-        CameraPreview(aspect = aspect, showControls = !localOverlaysHidden, overlay = {
-            if (!localOverlaysHidden) {
-                ChatOverlay(database.chat, Modifier.padding(8.dp))
-            }
-        })
+        Box(modifier = Modifier.aspectRatio(aspect)) {
+            CameraPreview(aspect = aspect, showControls = !localOverlaysHidden, overlay = {
+                if (!localOverlaysHidden) {
+                    ChatOverlay(database.chat, Modifier.padding(8.dp))
+                }
+            })
+            TallyOverlay(tally)
+        }
     }
     val controls: @Composable ColumnScope.() -> Unit = {
         LiveStatusBar(status)
