@@ -62,6 +62,9 @@ class RemoteControlTest {
             """{"sendMessage":{"text":"Hello"}}""" to RemoteControlRequest.SendMessage("Hello"),
             """{"setMic":{"id":"15:Built-in"}}""" to RemoteControlRequest.SetMic("15:Built-in"),
             """{"setBitratePreset":{"id":"0B3B5C3E-6D5A-4D47-9D7B-6B7C1D8F2A11"}}""" to RemoteControlRequest.SetBitratePreset(id),
+            """{"showTally":{"background":{"blue":3,"green":2,"red":1},"foreground":{"blue":6,"green":5,"red":4},"message":"Hi"}}""" to
+                RemoteControlRequest.ShowTally("Hi", RemoteControlRgbColor(1, 2, 3), RemoteControlRgbColor(4, 5, 6)),
+            """{"hideTally":{}}""" to RemoteControlRequest.HideTally,
             """{"setGimbalTracking":{"on":true}}""" to RemoteControlRequest.Unknown,
             """{"music":{"command":{"play":{}}}}""" to RemoteControlRequest.Unknown,
         )
@@ -143,6 +146,53 @@ class RemoteControlTest {
         )
         // Round trip through the same serializer the assistant side would use.
         assertEquals(status, SwiftJson.decodeFromString(RemoteControlMessageToAssistant.Serializer, status.toJson()))
+    }
+
+    @Test
+    fun tallyRequests() {
+        // Golden vectors from upstream MoblinTests/Moblin/RemoteControl/RemoteControlSuite.swift @15eeacd.
+        val show = RemoteControlRequest.ShowTally(
+            message = "On air",
+            background = RemoteControlRgbColor(red = 255, green = 0, blue = 0),
+            foreground = RemoteControlRgbColor(red = 255, green = 255, blue = 255),
+        )
+        assertEquals(
+            """{"showTally":{"message":"On air","background":{"red":255,"green":0,"blue":0},"foreground":{"red":255,"green":255,"blue":255}}}""",
+            SwiftJson.encodeToString(RemoteControlRequest.Serializer, show),
+        )
+        assertEquals("""{"hideTally":{}}""", SwiftJson.encodeToString(RemoteControlRequest.Serializer, RemoteControlRequest.HideTally))
+        assertEquals(
+            RemoteControlMessageToStreamer.Request(
+                10,
+                RemoteControlRequest.ShowTally("Hi", RemoteControlRgbColor(1, 2, 3), RemoteControlRgbColor(4, 5, 6)),
+            ),
+            toStreamer(
+                """{"request":{"id":10,"data":{"showTally":{"message":"Hi","background":{"red":1,"green":2,"blue":3},"foreground":{"red":4,"green":5,"blue":6}}}}}""",
+            ),
+        )
+        assertEquals(
+            RemoteControlMessageToStreamer.Request(11, RemoteControlRequest.HideTally),
+            toStreamer("""{"request":{"id":11,"data":{"hideTally":{}}}}"""),
+        )
+        val calls = mutableListOf<String>()
+        val delegate = object : RemoteControlStreamerDelegate {
+            override fun getStatus() =
+                RemoteControlResponse.GetStatus(RemoteControlStatusGeneral(), RemoteControlStatusTopLeft(), RemoteControlStatusTopRight())
+
+            override fun getSettings() = RemoteControlSettings(emptyList(), emptyList())
+
+            override fun showTally(message: String, background: RemoteControlRgbColor, foreground: RemoteControlRgbColor) {
+                calls +=
+                    "show:$message:${background.red},${background.green},${background.blue}:${foreground.red},${foreground.green},${foreground.blue}"
+            }
+
+            override fun hideTally() {
+                calls += "hide"
+            }
+        }
+        assertEquals(RemoteControlResult.OK to null, delegate.handle(show))
+        assertEquals(RemoteControlResult.OK to null, delegate.handle(RemoteControlRequest.HideTally))
+        assertEquals(listOf("show:On air:255,0,0:255,255,255", "hide"), calls)
     }
 
     @Test
@@ -260,6 +310,14 @@ class RemoteControlTest {
                 override fun setTorch(on: Boolean) {
                     events += "torch $on"
                 }
+
+                override fun showTally(message: String, background: RemoteControlRgbColor, foreground: RemoteControlRgbColor) {
+                    events += "tally:$message:${background.red},${background.green},${background.blue}"
+                }
+
+                override fun hideTally() {
+                    events += "tally:hide"
+                }
             },
         )
         try {
@@ -275,6 +333,14 @@ class RemoteControlTest {
             socket.send("""{"request":{"id":1,"data":{"setTorch":{"on":true}}}}""")
             assertEquals("torch true", events.poll(5, TimeUnit.SECONDS))
             assertEquals("""{"response":{"id":1,"result":{"ok":{}}}}""", fromStreamer.poll(5, TimeUnit.SECONDS))
+            socket.send(
+                """{"request":{"id":5,"data":{"showTally":{"message":"ON AIR","background":{"red":255,"green":0,"blue":0},"foreground":{"red":255,"green":255,"blue":255}}}}}""",
+            )
+            assertEquals("tally:ON AIR:255,0,0", events.poll(5, TimeUnit.SECONDS))
+            assertEquals("""{"response":{"id":5,"result":{"ok":{}}}}""", fromStreamer.poll(5, TimeUnit.SECONDS))
+            socket.send("""{"request":{"id":6,"data":{"hideTally":{}}}}""")
+            assertEquals("tally:hide", events.poll(5, TimeUnit.SECONDS))
+            assertEquals("""{"response":{"id":6,"result":{"ok":{}}}}""", fromStreamer.poll(5, TimeUnit.SECONDS))
             socket.send("""{"request":{"id":2,"data":{"getStatus":{}}}}""")
             assertEquals(
                 """{"response":{"id":2,"result":{"ok":{}},"data":{"getStatus":{"topLeft":{},"topRight":{}}}}}""",

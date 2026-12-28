@@ -107,10 +107,15 @@ class RemoteControlWeb(
         deadlines.shutdownNow()
         // Workers blocked reading or writing do not notice interrupts; closing their sockets ends them.
         synchronized(clients) { clients.toList() }.forEach { closeQuietly(it) }
-        pages.clear()
+        val hadPages = synchronized(pages) {
+            pages.isNotEmpty().also { if (it) pages.clear() }
+        }
         if (previewConnections.isNotEmpty()) {
             previewConnections.clear()
             onPreviewWanted(false)
+        }
+        if (hadPages) {
+            delegate.disconnected()
         }
     }
 
@@ -398,8 +403,12 @@ class RemoteControlWeb(
         }
 
         override fun onClose(socket: WebSocket, code: Int, reason: String?, remote: Boolean) {
-            pages -= socket
+            val becameEmpty = synchronized(pages) { pages.remove(socket) && pages.isEmpty() }
             stopPreview(socket)
+            if (becameEmpty) {
+                // Upstream `remoteControlWebDisconnected`: let the streamer clear transient state (tally).
+                delegate.disconnected()
+            }
         }
 
         override fun onMessage(socket: WebSocket, message: String) {

@@ -5,6 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org) (0.x: anything may
 
 ## [Unreleased]
 
+### Added
+- Remote control tally indicator, as in Moblin: assistants and the web remote control can show
+  and hide a colored border and label (`showTally` / `hideTally`) over the camera preview. It is
+  cleared automatically when the remote control disconnects.
+
 ## [0.5.1] - 2026-11-14
 
 ### Added

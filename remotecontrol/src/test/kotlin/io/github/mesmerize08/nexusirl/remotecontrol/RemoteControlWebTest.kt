@@ -260,6 +260,65 @@ class RemoteControlWebTest {
     }
 
     @Test
+    fun tallyRequestsAndDisconnectNotifyDelegate() {
+        val events = LinkedBlockingQueue<String>()
+        val tallyDelegate = object : RemoteControlStreamerDelegate {
+            override fun getStatus() = RemoteControlResponse.GetStatus(
+                topLeft = RemoteControlStatusTopLeft(),
+                topRight = RemoteControlStatusTopRight(),
+            )
+
+            override fun getSettings() = RemoteControlSettings(emptyList(), emptyList())
+
+            override fun showTally(message: String, background: RemoteControlRgbColor, foreground: RemoteControlRgbColor) {
+                events += "show:$message"
+            }
+
+            override fun hideTally() {
+                events += "hide"
+            }
+
+            override fun disconnected() {
+                events += "disconnected"
+            }
+        }
+        val port = freePorts()
+        val server = RemoteControlWeb(
+            port,
+            token,
+            tallyDelegate,
+            asset = { null },
+            acceptLocalAddress = { _, _ -> true },
+            bindAddress = loopback,
+        ).also { it.start() }
+        try {
+            Thread.sleep(300)
+            // Unauthorized pages must not trigger disconnected().
+            val refusedMessages = LinkedBlockingQueue<String>()
+            val (_, refusedEvents) = connect(port, null, refusedMessages)
+            assertEquals("open", refusedEvents.poll(5, TimeUnit.SECONDS))
+            assertEquals("closed 1008", refusedEvents.poll(5, TimeUnit.SECONDS))
+            assertEquals(null, events.poll(200, TimeUnit.MILLISECONDS))
+
+            val messages = LinkedBlockingQueue<String>()
+            val (socket, wsEvents) = connect(port, "nexusirl_token=$token", messages)
+            assertEquals("open", wsEvents.poll(5, TimeUnit.SECONDS))
+            socket.send(
+                """{"request":{"id":1,"data":{"showTally":{"message":"ON AIR","background":{"red":220,"green":38,"blue":38},"foreground":{"red":255,"green":255,"blue":255}}}}}""",
+            )
+            assertEquals("show:ON AIR", events.poll(5, TimeUnit.SECONDS))
+            assertEquals("""{"response":{"id":1,"result":{"ok":{}}}}""", messages.poll(5, TimeUnit.SECONDS))
+            socket.send("""{"request":{"id":2,"data":{"hideTally":{}}}}""")
+            assertEquals("hide", events.poll(5, TimeUnit.SECONDS))
+            assertEquals("""{"response":{"id":2,"result":{"ok":{}}}}""", messages.poll(5, TimeUnit.SECONDS))
+            socket.close(1000, null)
+            assertEquals("disconnected", events.poll(5, TimeUnit.SECONDS))
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
     fun oversizedWebsocketMessagesCloseThePage() {
         val port = freePorts()
         val server = web(port).also { it.start() }
