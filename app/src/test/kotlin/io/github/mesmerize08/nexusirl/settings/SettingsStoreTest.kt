@@ -180,6 +180,30 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun realtimeIrlBaseUrlAndPushKeyAreSecret() {
+        val file = File(directory, "settings.json")
+        val store = SettingsStore(file, InMemorySecretStore())
+        val baseUrl = "https://receiver.example.com/moblin-location/api/$key/cam1"
+        val pushKey = "push-$key"
+        store.update {
+            it.addStream(
+                SettingsStream(name = "S", realtimeIrlEnabled = true, realtimeIrlBaseUrl = baseUrl, realtimeIrlPushKey = pushKey),
+            )
+        }
+        val onDisk = file.readText()
+        assertFalse(key in onDisk, onDisk)
+        val stream = store.current.selectedStream!!
+        assertEquals(baseUrl, store.realtimeIrlBaseUrl(stream))
+        assertEquals(pushKey, store.realtimeIrlPushKey(stream))
+        val withoutSecrets = store.exportJson()
+        assertFalse(key in withoutSecrets, withoutSecrets)
+        assertTrue("\"realtimeIrlBaseUrl\":\"https://receiver.example.com\"" in withoutSecrets, withoutSecrets)
+        val withSecrets = store.exportJson(includeSecrets = true)
+        assertTrue(baseUrl in withSecrets, withSecrets)
+        assertTrue(pushKey in withSecrets, withSecrets)
+    }
+
+    @Test
     fun obsPasswordAndUrlAreSecret() {
         val file = File(directory, "settings.json")
         val store = SettingsStore(file, InMemorySecretStore())
@@ -268,14 +292,15 @@ class SettingsStoreTest {
         val stream = store.current.streams.single()
         store.update { it.updateStream(stream.copy(url = "rtmp://live.twitch.tv/app/fakekey-bbbbbbbbbbbb")) }
         val password = store.remoteControlPassword()
-        assertEquals(listOf("/app/fakekey-bbbbbbbbbbbb"), secrets.values().filter { it != password })
+        // The default RealtimeIRL base URL's `/api` path is also protected as a URL credential.
+        assertEquals(setOf("/api", "/app/fakekey-bbbbbbbbbbbb"), secrets.values().filter { it != password }.toSet())
         store.update { it.removeStream(stream.id) }
         assertEquals(listOf(password), secrets.values().toList())
     }
 
     /** Every credential in upstream's settings, each with its own marker, in modelled fields and in `extra`. */
     private val credentials = listOf(
-        "obs-pass", "obs-url-pass", "rtirl-push", "golive-hook", "osp-key", "chat-ai", "chat-tts", "alert-ai", "alert-tts",
+        "obs-pass", "obs-url-pass", "rtirl-base", "rtirl-push", "golive-hook", "osp-key", "chat-ai", "chat-tts", "alert-ai", "alert-tts",
         "browser-token", "tesla-key", "cloud-key", "wifi-pass", "srtla-relay-pass", "dji-wifi", "dji-rtmp", "gopro-wifi",
         "gopro-server", "gopro-custom", "rtmp-ingest", "whip-ingest", "srtla-ingest", "srt-ingest", "rist-ingest",
         "rtsp-ingest", "whep-ingest", "deeplink-url", "deeplink-obs", "saved-url", "client-bridge", "streamer-bridge",
@@ -288,7 +313,7 @@ class SettingsStoreTest {
     private val iosSettings by lazy {
         """{"streams":[{"name":"IRL","url":"rtmp://live.example.com/app/$key",
              "obsWebSocketUrl":"ws://obs:${marker("obs-url-pass")}@10.0.0.5:4455","obsWebSocketPassword":"${marker("obs-pass")}",
-             "realtimeIrlBaseUrl":"https://rtirl.com/api","realtimeIrlPushKey":"${marker("rtirl-push")}",
+             "realtimeIrlBaseUrl":"https://rtirl.example.com/api/${marker("rtirl-base")}","realtimeIrlPushKey":"${marker("rtirl-push")}",
              "goLiveNotificationDiscordWebhookUrl":"https://discord.com/api/webhooks/1/${marker("golive-hook")}",
              "openStreamingPlatformUrl":"rtmp://osp.example.com/live/${marker("osp-key")}",
              "discordSnapshotWebhookOnlyWhenLive":true,"twitchChannelName":"benign_channel"}],
@@ -332,7 +357,6 @@ class SettingsStoreTest {
     private val benign = listOf(
         "\"twitchChannelName\":\"benign_channel\"",
         "\"baseUrl\":\"https://generativelanguage.googleapis.com/v1beta/openai\"",
-        "\"realtimeIrlBaseUrl\":\"https://rtirl.com/api\"",
         "\"baseUrl\":\"wss://relay.example.net/remote-control-relay\"",
         "\"vin\":\"BENIGNVIN123\"",
         "\"key\":\"F5\"",
@@ -368,6 +392,7 @@ class SettingsStoreTest {
         // URLs keep their public part, as stream URLs do.
         assertTrue("\"customRtmpUrl\":\"rtmp://192.168.1.2:1935\"" in withoutKeys, withoutKeys)
         assertTrue("\"obsWebSocketUrl\":\"ws://10.0.0.5:4455\"" in withoutKeys, withoutKeys)
+        assertTrue("\"realtimeIrlBaseUrl\":\"https://rtirl.example.com\"" in withoutKeys, withoutKeys)
         assertTrue("\"obsWebSocketUrl\":\"ws://obs:${marker("obs-url-pass")}@10.0.0.5:4455\"" in withKeys, withKeys)
         assertTrue("\"url\":\"rtsp://user:${marker("rtsp-ingest")}@10.0.0.9:554/live\"" in withKeys, withKeys)
         // Diagnostics mask every stored secret, so these too, even outside a URL or JSON.

@@ -34,7 +34,7 @@ object SettingsCredentials {
     )
 
     /** URL keys whose path is public configuration, such as an API base URL. */
-    private val publicUrlKeys = setOf("baseUrl", "realtimeIrlBaseUrl")
+    private val publicUrlKeys = setOf("baseUrl")
 
     /** The kind of credential under [key] (in objects named [parents], outermost first), or null. */
     fun kind(parents: List<String>, key: String): CredentialKind? {

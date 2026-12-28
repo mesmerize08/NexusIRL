@@ -5,6 +5,12 @@ and versions follow [Semantic Versioning](https://semver.org) (0.x: anything may
 
 ## [Unreleased]
 
+### Added
+- RealtimeIRL location publishing, as in Moblin (Streams → edit → RealtimeIRL): send GPS updates
+  while live and outside privacy regions to `https://rtirl.com/api` or a custom
+  RealtimeIRL-compatible receiver, and stop when the stream ends. Both the base URL path and push
+  key are stored encrypted and masked in exports without secrets.
+
 ## [0.5.1] - 2026-11-14
 
 ### Added

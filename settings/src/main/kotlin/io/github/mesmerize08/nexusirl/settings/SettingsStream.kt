@@ -25,6 +25,9 @@ import java.util.UUID
 /** Upstream `defaultStreamUrl`. */
 const val DEFAULT_STREAM_URL = "srt://my_public_ip:4000"
 
+/** Upstream `SettingsStream.defaultRealtimeIrlBaseUrl`. */
+const val DEFAULT_REALTIME_IRL_BASE_URL = "https://rtirl.com/api"
+
 /** Upstream `defaultSrtLatency` (ms). */
 const val DEFAULT_SRT_LATENCY = 3000
 
@@ -366,6 +369,12 @@ data class SettingsStream(
     val obsAutoStopStream: Boolean = false,
     val obsAutoStartRecording: Boolean = false,
     val obsAutoStopRecording: Boolean = false,
+    /** RealtimeIRL location publishing (upstream `realtimeIrl*`). */
+    val realtimeIrlEnabled: Boolean = false,
+    /** Secret: custom receivers may embed a push token in the URL path. */
+    val realtimeIrlBaseUrl: String = DEFAULT_REALTIME_IRL_BASE_URL,
+    /** Secret. */
+    val realtimeIrlPushKey: String = "",
     @Transient override var extra: JsonObject = EMPTY,
 ) : SwiftPreserving {
     // Up to 0.2.0 the Android app wrote "youTubeVideoIds", which iOS does not read.
@@ -407,6 +416,10 @@ data class SettingsStream(
     /** Upstream `isObsRemoteControlConfigured`. */
     val isObsRemoteControlConfigured: Boolean
         get() = obsWebSocketEnabled && obsWebSocketUrl.isNotEmpty()
+
+    /** Upstream `isRealtimeIrlConfigured`. */
+    val isRealtimeIrlConfigured: Boolean
+        get() = realtimeIrlEnabled && realtimeIrlBaseUrl.isNotEmpty() && realtimeIrlPushKey.isNotEmpty()
 }
 
 /** Upstream `SettingsStreamMultiStreamingDestination`: one more RTMP server the stream also goes to. */

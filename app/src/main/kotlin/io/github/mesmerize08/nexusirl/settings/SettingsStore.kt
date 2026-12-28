@@ -177,6 +177,12 @@ class SettingsStore(private val file: File, private val secrets: SecretStore) {
     /** The stream's OBS WebSocket password, from the secret store. Keep it in memory only. */
     fun obsWebSocketPassword(stream: SettingsStream): String = SecretRef.resolve(stream.obsWebSocketPassword, secrets)
 
+    /** The stream's RealtimeIRL base URL, with any secret path. Keep it in memory only. */
+    fun realtimeIrlBaseUrl(stream: SettingsStream): String = SecretRef.resolve(stream.realtimeIrlBaseUrl, secrets)
+
+    /** The stream's RealtimeIRL push key, from the secret store. Keep it in memory only. */
+    fun realtimeIrlPushKey(stream: SettingsStream): String = SecretRef.resolve(stream.realtimeIrlPushKey, secrets)
+
     /** The Moblink password, from the secret store. Keep it in memory only. */
     fun moblinkPassword(): String = SecretRef.resolve(current.moblink.password, secrets)
 
