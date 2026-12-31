@@ -5,11 +5,14 @@ package io.github.mesmerize08.nexusirl.media.pipeline
 import kotlin.math.abs
 
 /**
- * Output times on an exact grid of `start + counter × interval`, so every frame sent to the
- * encoders is exactly one frame time after the previous one, whatever the camera's own timing.
- * When the grid is more than [driftLimitNanos] from the clock, it moves by one frame (upstream's
- * one-frame nudge), so it follows the clock without jumps. [onAdjust] gets the grid time before the
- * nudge and the clock time, which upstream logs.
+ * Output times on a fixed grid of `start + counter × interval`, whatever the camera's own timing.
+ * Normally each tick moves the grid by one frame time. When the grid is more than [driftLimitNanos]
+ * from the clock, an early tick repeats the previous time, and a late tick moves the grid by as many
+ * extra whole frames as fit in the gap, at least one. [onAdjust] gets the grid time before the
+ * adjustment and the clock time, which upstream logs.
+ *
+ * Upstream moves a late grid by only one extra frame per tick. That never caught up on a phone that
+ * kept missing ticks, and the video timestamps ended up seconds away from the sound.
  */
 class FrameClock(
     private val intervalNanos: Long,
@@ -31,7 +34,7 @@ class FrameClock(
         val delta = time - clockNanos
         if (abs(delta) > driftLimitNanos) {
             onAdjust(time, clockNanos)
-            counter += if (delta > 0) -1 else 1
+            counter += if (delta > 0) -1 else (-delta / intervalNanos).coerceAtLeast(1)
             time = start + counter * intervalNanos
         }
         return time

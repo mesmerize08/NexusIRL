@@ -5,6 +5,9 @@ and versions follow [Semantic Versioning](https://semver.org) (0.x: anything may
 
 ## [Unreleased]
 
+### Fixed
+- Picture and sound no longer drift apart when a busy phone keeps missing the video timer's ticks.
+
 ## [0.5.1] - 2026-11-14
 
 ### Added
